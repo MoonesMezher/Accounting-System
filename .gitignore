@@ -18,5 +18,10 @@ Thumbs.db
 # Logs
 *.log
 
+# Database
+database.db
+*.db
+data.json
+
 # Icons (if generated)
 icon-*.png

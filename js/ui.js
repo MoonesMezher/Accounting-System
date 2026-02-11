@@ -1,11 +1,23 @@
 // UI Helper Functions
 class UIHelper {
     static showScreen(screenId) {
+        // Hide loading indicator
+        const loadingEl = document.getElementById('app-loading');
+        if (loadingEl) {
+            loadingEl.style.display = 'none';
+        }
+        
+        // Hide all screens
         document.querySelectorAll('.screen').forEach(screen => {
             screen.classList.remove('active');
         });
-        document.getElementById(screenId + '-screen').classList.add('active');
-
+        
+        // Show target screen
+        const targetScreen = document.getElementById(screenId + '-screen');
+        if (targetScreen) {
+            targetScreen.classList.add('active');
+        }
+        
         // Update nav buttons
         document.querySelectorAll('.nav-btn').forEach(btn => {
             btn.classList.remove('active');

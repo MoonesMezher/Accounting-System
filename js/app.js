@@ -5,6 +5,12 @@ class App {
     }
 
     async init() {
+        // Show loading indicator
+        const loadingEl = document.getElementById('app-loading');
+        if (loadingEl) {
+            loadingEl.style.display = 'flex';
+        }
+        
         // Register service worker
         if ('serviceWorker' in navigator) {
             try {
@@ -15,7 +21,7 @@ class App {
             }
         }
 
-        // Initialize storage
+        // Initialize storage (auth.init will handle showing the correct screen)
         await storage.init();
         await storage.initializeDefaultData();
 

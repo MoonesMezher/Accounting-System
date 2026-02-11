@@ -1,6 +1,6 @@
 {
   "name": "نظام المحاسبة والمخزون",
-  "short_name": "المحاسبة",
+  "short_name": "AMS",
   "description": "نظام محاسبة ومخزون يعمل بدون إنترنت",
   "start_url": "/",
   "display": "standalone",
@@ -9,15 +9,15 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "icon-192.png",
+      "src": "logo.jpeg",
       "sizes": "192x192",
-      "type": "image/png",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     },
     {
-      "src": "icon-512.png",
+      "src": "logo.jpeg",
       "sizes": "512x512",
-      "type": "image/png",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     }
   ]

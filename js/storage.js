@@ -1,9 +1,10 @@
-// Storage Manager - Handles all JSON data operations
+// Storage Manager - Handles all JSON data operations with API sync
 class StorageManager {
     constructor() {
         this.dbName = 'AccountingAppDB';
         this.dbVersion = 1;
         this.db = null;
+        this.syncInProgress = false;
         this.init();
     }
 
@@ -12,8 +13,14 @@ class StorageManager {
             const request = indexedDB.open(this.dbName, this.dbVersion);
 
             request.onerror = () => reject(request.error);
-            request.onsuccess = () => {
+            request.onsuccess = async () => {
                 this.db = request.result;
+                // Initialize default data
+                await this.initializeDefaultData();
+                // Try to sync with server if online
+                if (typeof api !== 'undefined' && api.isOnline) {
+                    setTimeout(() => this.syncWithServer(), 1000);
+                }
                 resolve();
             };
 
@@ -35,8 +42,25 @@ class StorageManager {
         });
     }
 
-    // Generic get all
+    // Generic get all - tries API first, falls back to local
     async getAll(storeName) {
+        // Try API first if online and api is available
+        if (typeof api !== 'undefined' && api.isOnline) {
+            try {
+                const data = await api.getAll(storeName);
+                // Update local cache
+                await this.syncStoreFromServer(storeName, data);
+                return data;
+            } catch (error) {
+                console.warn('API getAll failed, using local:', error);
+            }
+        }
+        // Fallback to local
+        return await this.getAllLocal(storeName);
+    }
+
+    // Local get all
+    async getAllLocal(storeName) {
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction([storeName], 'readonly');
             const store = transaction.objectStore(storeName);
@@ -49,6 +73,18 @@ class StorageManager {
 
     // Generic get by ID
     async getById(storeName, id) {
+        if (typeof api !== 'undefined' && api.isOnline) {
+            try {
+                return await api.getById(storeName, id);
+            } catch (error) {
+                console.warn('API getById failed, using local:', error);
+            }
+        }
+        return await this.getByIdLocal(storeName, id);
+    }
+
+    // Local get by ID
+    async getByIdLocal(storeName, id) {
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction([storeName], 'readonly');
             const store = transaction.objectStore(storeName);
@@ -59,8 +95,30 @@ class StorageManager {
         });
     }
 
-    // Generic add
+    // Generic add - saves locally and syncs with API
     async add(storeName, item) {
+        // Save locally first
+        const localId = await this.addLocal(storeName, item);
+        
+        // Then sync with API if online
+        if (typeof api !== 'undefined' && api.isOnline) {
+            try {
+                const serverId = await api.add(storeName, item);
+                // Update local item with server ID if different
+                if (serverId && serverId !== localId) {
+                    await this.updateLocalId(storeName, localId, serverId);
+                }
+                return serverId || localId;
+            } catch (error) {
+                console.warn('Failed to sync add with server:', error);
+                return localId;
+            }
+        }
+        return localId;
+    }
+
+    // Local add
+    async addLocal(storeName, item) {
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction([storeName], 'readwrite');
             const store = transaction.objectStore(storeName);
@@ -71,8 +129,23 @@ class StorageManager {
         });
     }
 
-    // Generic update
+    // Generic update - updates locally and syncs with API
     async update(storeName, item) {
+        // Update locally first
+        await this.updateLocal(storeName, item);
+        
+        // Then sync with API if online
+        if (typeof api !== 'undefined' && api.isOnline) {
+            try {
+                await api.update(storeName, item);
+            } catch (error) {
+                console.warn('Failed to sync update with server:', error);
+            }
+        }
+    }
+
+    // Local update
+    async updateLocal(storeName, item) {
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction([storeName], 'readwrite');
             const store = transaction.objectStore(storeName);
@@ -83,8 +156,23 @@ class StorageManager {
         });
     }
 
-    // Generic delete
+    // Generic delete - deletes locally and syncs with API
     async delete(storeName, id) {
+        // Delete locally first
+        await this.deleteLocal(storeName, id);
+        
+        // Then sync with API if online
+        if (typeof api !== 'undefined' && api.isOnline) {
+            try {
+                await api.delete(storeName, id);
+            } catch (error) {
+                console.warn('Failed to sync delete with server:', error);
+            }
+        }
+    }
+
+    // Local delete
+    async deleteLocal(storeName, id) {
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction([storeName], 'readwrite');
             const store = transaction.objectStore(storeName);
@@ -93,6 +181,61 @@ class StorageManager {
             request.onsuccess = () => resolve();
             request.onerror = () => reject(request.error);
         });
+    }
+
+    // Update local ID when syncing with server
+    async updateLocalId(storeName, oldId, newId) {
+        const item = await this.getByIdLocal(storeName, oldId);
+        if (item) {
+            await this.deleteLocal(storeName, oldId);
+            item.id = newId;
+            await this.updateLocal(storeName, item);
+        }
+    }
+
+    // Sync store from server data
+    async syncStoreFromServer(storeName, serverData) {
+        const localData = await this.getAllLocal(storeName);
+        const serverIds = new Set(serverData.map(item => item.id));
+        
+        // Remove items that don't exist on server
+        for (const localItem of localData) {
+            if (!serverIds.has(localItem.id)) {
+                await this.deleteLocal(storeName, localItem.id);
+            }
+        }
+        
+        // Add or update items from server
+        for (const serverItem of serverData) {
+            await this.updateLocal(storeName, serverItem);
+        }
+    }
+
+    // Sync all data from server
+    async syncWithServer() {
+        if (typeof api === 'undefined' || !api.isOnline || this.syncInProgress) return;
+        
+        this.syncInProgress = true;
+        try {
+            await api.syncAll();
+            if (typeof UIHelper !== 'undefined') {
+                UIHelper.showToast('تم مزامنة البيانات مع الخادم', 'success');
+            }
+        } catch (error) {
+            console.error('Sync failed:', error);
+        } finally {
+            this.syncInProgress = false;
+        }
+    }
+
+    // Sync from server data object
+    async syncFromServer(data) {
+        const stores = ['categories', 'products', 'exchange_rates', 'transactions', 'creditors_debtors', 'settings'];
+        for (const storeName of stores) {
+            if (data[storeName]) {
+                await this.syncStoreFromServer(storeName, data[storeName]);
+            }
+        }
     }
 
     // Export all data as JSON

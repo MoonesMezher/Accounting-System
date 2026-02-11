@@ -6,6 +6,12 @@ class AuthManager {
     }
 
     async init() {
+        // Hide loading indicator
+        const loadingEl = document.getElementById('app-loading');
+        if (loadingEl) {
+            loadingEl.style.display = 'none';
+        }
+        
         // Wait for storage to be initialized
         try {
             await storage.init();
@@ -13,19 +19,25 @@ class AuthManager {
         } catch (e) {
             console.error('Storage initialization failed:', e);
         }
-
+        
         // Check if user is logged in
-        const session = localStorage.getItem('userSession');
-        if (session) {
+        const sessionData = localStorage.getItem('userSession');
+        if (sessionData) {
             try {
-                this.currentUser = JSON.parse(session);
-                // Verify user still exists in database
-                const users = await storage.getAll('users');
-                const user = users.find(u => u.email === this.currentUser.email);
-                if (user) {
-                    UIHelper.showScreen('dashboard');
-                    return;
+                const session = JSON.parse(sessionData);
+                // Check if session is still valid (not expired)
+                if (session.expiresAt && new Date(session.expiresAt) > new Date()) {
+                    this.currentUser = { email: session.email, id: session.id };
+                    // Verify user still exists
+                    const users = await storage.getAll('users');
+                    const user = users.find(u => u.email === this.currentUser.email);
+                    if (user) {
+                        // Show dashboard immediately without showing login first
+                        UIHelper.showScreen('dashboard');
+                        return;
+                    }
                 } else {
+                    // Session expired
                     localStorage.removeItem('userSession');
                     this.currentUser = null;
                 }
@@ -34,6 +46,7 @@ class AuthManager {
                 this.currentUser = null;
             }
         }
+        // Only show login if not authenticated
         UIHelper.showScreen('login');
     }
 
@@ -42,12 +55,43 @@ class AuthManager {
             await storage.init();
             await storage.initializeDefaultData();
 
-            const users = await storage.getAll('users');
+            // Try API login first if online
+            if (typeof api !== 'undefined' && api.isOnline) {
+                try {
+                    const result = await api.login(email, password);
+                    if (result.success) {
+                        this.currentUser = { email: result.user.email, id: result.user.id };
+                        // Create session with expiration (30 days)
+                        const sessionData = {
+                            email: result.user.email,
+                            id: result.user.id,
+                            expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+                        };
+                        localStorage.setItem('userSession', JSON.stringify(sessionData));
+                        // Sync data from server
+                        await storage.syncWithServer();
+                        UIHelper.showScreen('dashboard');
+                        UIHelper.showToast('تم تسجيل الدخول بنجاح', 'success');
+                        return true;
+                    }
+                } catch (apiError) {
+                    console.warn('API login failed, trying local:', apiError);
+                }
+            }
+
+            // Fallback to local login
+            const users = await storage.getAllLocal('users');
             const user = users.find(u => u.email === email && u.password === password);
 
             if (user) {
                 this.currentUser = { email: user.email, id: user.id };
-                localStorage.setItem('userSession', JSON.stringify(this.currentUser));
+                // Create session with expiration (30 days)
+                const sessionData = {
+                    email: user.email,
+                    id: user.id,
+                    expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+                };
+                localStorage.setItem('userSession', JSON.stringify(sessionData));
                 UIHelper.showScreen('dashboard');
                 UIHelper.showToast('تم تسجيل الدخول بنجاح', 'success');
                 return true;

@@ -27,13 +27,27 @@ body {
 }
 
 .screen {
-    display: none;
+    display: none !important;
     min-height: 100vh;
 }
 
 .screen.active {
-    display: flex;
+    display: flex !important;
     flex-direction: column;
+}
+
+/* Loading indicator */
+#app-loading {
+    display: none;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-size: 1.2rem;
+    color: var(--primary-color);
+}
+
+#app-loading.show {
+    display: flex;
 }
 
 /* Login Screen */

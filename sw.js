@@ -3,6 +3,7 @@ const urlsToCache = [
   '/',
   '/index.html',
   '/styles/main.css',
+  '/js/api.js',
   '/js/storage.js',
   '/js/auth.js',
   '/js/inventory.js',
@@ -10,9 +11,11 @@ const urlsToCache = [
   '/js/creditors-debtors.js',
   '/js/reports.js',
   '/js/settings.js',
+  '/js/help.js',
   '/js/ui.js',
   '/js/app.js',
-  '/manifest.json'
+  '/manifest.json',
+  '/sw.js'
 ];
 
 // Install event
